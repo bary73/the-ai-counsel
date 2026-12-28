@@ -21,6 +21,7 @@ from . import storage
 from .council import generate_conversation_title, generate_search_query, stage1_collect_responses, stage2_collect_rankings, stage3_synthesize_final, calculate_aggregate_rankings, PROVIDERS
 from .config import get_chairman_model, get_council_models
 from .costs import build_advisor_cost_report, build_council_cost_report, build_iterative_debate_cost_report
+from .resilience import skip_preflight
 from .model_preflight import build_preflight_error_message, preflight_models
 from .search import SPECSTREAM_API_URL, SearchProvider, perform_web_search
 from .settings import (
@@ -582,7 +583,9 @@ async def _run_model_preflight(
     *,
     conversation_id: Optional[str] = None,
 ) -> str:
-    """Return a user-facing error message if model preflight fails."""
+    """Actual stage results decide availability for a mixed or free council."""
+    if skip_preflight(models):
+        return ""
     result = await preflight_models(models, conversation_id=conversation_id)
     if result.ok:
         return ""
@@ -829,7 +832,8 @@ async def send_message_stream(conversation_id: str, body: SendMessageRequest, re
             # Start title generation in parallel (don't await yet)
             if is_first_message:
                 title_task = asyncio.create_task(
-                    generate_conversation_title(body.content, conversation_id=conversation_id)
+                    generate_conversation_title(body.content, conversation_id=conversation_id,
+                                                chairman_override=body.chairman_model)
                 )
 
             search_context = ""
@@ -1089,7 +1093,8 @@ async def send_debate_message_stream(conversation_id: str, body: SendMessageRequ
             # Start title generation in parallel
             if is_first_message:
                 title_task = asyncio.create_task(
-                    generate_conversation_title(body.content, conversation_id=conversation_id)
+                    generate_conversation_title(body.content, conversation_id=conversation_id,
+                                                chairman_override=body.chairman_model)
                 )
 
             search_context = ""

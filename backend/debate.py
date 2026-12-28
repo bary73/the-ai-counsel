@@ -556,6 +556,12 @@ async def run_iterative_debate(
             yield {"type": "error", "message": "All models failed in Stage 1."}
             return
 
+        # Do not keep polling failed participants in subsequent rounds.
+        if any(r.get("error") for r in stage1_results):
+            models_override = [r["model"] for r in stage1_results if not r.get("error")]
+            if len(models_override) == 1:
+                converged = True
+
         # --- Mode-aware Stage 2 preparation ---
         stage2_results: List[Dict[str, Any]] = []
         label_to_model: Dict[str, str] = {}
@@ -768,7 +774,11 @@ async def run_iterative_debate(
             )
             yield {"type": "stage3_complete", "data": stage3_result, "round": round_num}
 
-            previous_synthesis = stage3_result.get("response", "") if stage3_result else None
+            if stage3_result and not stage3_result.get("error"):
+                previous_synthesis = stage3_result.get("response", "")
+                chairman_override = stage3_result["model"]
+            else:
+                previous_synthesis = None
 
         # Save state for next round's per-model prompts
         previous_canonical_claims = canonical_claims
@@ -805,7 +815,7 @@ async def run_iterative_debate(
     # --- Stage 4: Corrected Draft (after all rounds, if full mode) ---
     stage4_result: Optional[Dict[str, Any]] = None
 
-    if execution_mode == "full" and previous_synthesis and num_rounds > 1:
+    if execution_mode == "full" and previous_synthesis and num_rounds > 1 and len(models_override or get_council_models()) > 1:
         if request and await request.is_disconnected():
             raise asyncio.CancelledError("Client disconnected")
 

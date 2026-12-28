@@ -7,6 +7,8 @@ services:
     ports:
       - "127.0.0.1:8010:8001"
     environment:
+      # Optional comma-separated OpenRouter :free routes, up to two.
+      COUNCIL_FREE_RESERVES: "${COUNCIL_FREE_RESERVES:-}"
       PORT_BACKEND: "8001"
       BACKEND_HOST: ""
       FRONTEND_HOST: "http://127.0.0.1:8010"

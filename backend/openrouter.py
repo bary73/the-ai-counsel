@@ -3,6 +3,7 @@
 import asyncio
 import httpx
 from typing import List, Dict, Any, Optional
+from .resilience import cooldown, free_route, rate_limit
 from .config import get_openrouter_api_key, OPENROUTER_API_URL
 from .providers.temperature import add_temperature_if_supported
 
@@ -36,6 +37,8 @@ async def query_model(
     Returns:
         Response dict with 'content', optional 'reasoning_details', and 'error' if failed
     """
+    if blocked := cooldown(model):
+        return blocked
     api_key = get_openrouter_api_key()
     headers = {
         "Authorization": f"Bearer {api_key}",
@@ -54,7 +57,7 @@ async def query_model(
 
     last_error = None
 
-    for attempt in range(MAX_RETRIES):
+    for attempt in range(1 if free_route(model) else MAX_RETRIES):
         try:
             async with httpx.AsyncClient(timeout=timeout) as client:
                 response = await client.post(
@@ -63,13 +66,8 @@ async def query_model(
                     json=payload
                 )
 
-                # Handle rate limiting with retry
                 if response.status_code == 429:
-                    retry_delay = INITIAL_RETRY_DELAY * (2 ** attempt)
-                    print(f"Rate limited on {model}, retrying in {retry_delay}s (attempt {attempt + 1}/{MAX_RETRIES})")
-                    last_error = "rate_limited"
-                    await asyncio.sleep(retry_delay)
-                    continue
+                    return rate_limit(model, response)
 
                 # Handle other client errors without retry
                 if response.status_code == 400:
@@ -104,6 +102,8 @@ async def query_model(
             last_error = f"http_{e.response.status_code}"
         except httpx.RemoteProtocolError as e:
             # This handles "peer closed connection without sending complete message body"
+            if free_route(model):
+                return {"error": "protocol_error", "error_message": "Provider disconnected"}
             retry_delay = INITIAL_RETRY_DELAY * (2 ** attempt)
             print(f"Remote protocol error (disconnect) on {model}: {e}. Retrying in {retry_delay}s...")
             last_error = "protocol_error"
