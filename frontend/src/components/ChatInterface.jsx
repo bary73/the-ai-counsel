@@ -516,6 +516,10 @@ function CouncilMessageRenderer({
 
     const showStage1 = msg.loading?.stage1 || (Array.isArray(displayStage1) && displayStage1.length > 0);
     const showStage2 = msg.loading?.stage2 || (Array.isArray(displayStage2) && displayStage2.length > 0);
+    // With only one survivor the backend returns its answer verbatim, without a vote.
+    const singleAnswer = Boolean(displayStage3 && !displayStage3.error &&
+        displayStage1?.length > 1 && displayStage1.filter(row => !row.error).length === 1 &&
+        !displayStage2?.length);
     const showStage3 = msg.loading?.stage3 || displayStage3;
     const showStage4 = msg.loading?.stage4 || displayMetadata.stage4;
 
@@ -588,7 +592,7 @@ function CouncilMessageRenderer({
                         reviewing={!!msg.loading?.stage2 && selectedRound === null}
                         plan={displayMetadata.stage1_plan ?? (selectedRound === null ? msg.progress?.stage1?.plan : null)}
                         running={!!msg.loading?.stage1 && selectedRound === null}
-                        chair={(displayMetadata.execution_mode || executionMode) === 'full'
+                        chair={!singleAnswer && (displayMetadata.execution_mode || executionMode) === 'full'
                             ? displayStage3?.model || (isActiveCouncilTurn && isLoading ? chairmanModel : null) : null}
                         pending={!!(msg.loading?.stage1 || msg.loading?.stage2 || msg.loading?.stage3)}
                         verdict={displayStage3}
@@ -636,6 +640,7 @@ function CouncilMessageRenderer({
                 {msg.loading?.stage3 && !displayStage3 && <Stage3Skeleton />}
                 {displayStage3 && (
                     <Stage3
+                        singleAnswer={singleAnswer}
                         finalResponse={displayStage3}
                         labelToModel={displayMetadata.label_to_model}
                         startTime={msg.timers?.stage3Start}

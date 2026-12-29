@@ -19,7 +19,7 @@ function deAnonymizeText(text, labelToModel) {
     return result;
 }
 
-export default function Stage3({ finalResponse, labelToModel, startTime, endTime }) {
+export default function Stage3({ singleAnswer, finalResponse, labelToModel, startTime, endTime }) {
     const { t } = useI18n();
     const [isCopied, setIsCopied] = useState(false);
 
@@ -57,8 +57,8 @@ export default function Stage3({ finalResponse, labelToModel, startTime, endTime
         <div className="stage-container stage-3">
             <div className="stage-header">
                 <div className="stage-title">
-                    <span className="stage-icon">⚖️</span>
-                    {t('Stage 3: Final Council Answer')}
+                    <span className="stage-icon">{singleAnswer ? '💬' : '⚖️'}</span>
+                    {singleAnswer ? t('Response received') : t('Stage 3: Final Council Answer')}
                 </div>
                 <StageTimer startTime={startTime} endTime={endTime} label="Duration" />
             </div>
@@ -70,7 +70,7 @@ export default function Stage3({ finalResponse, labelToModel, startTime, endTime
                         </span>
                         <div className="chairman-info">
                             <span className="chairman-role">
-                                <span>👨‍⚖️</span> {t("Chairman's Verdict")}
+                                {!singleAnswer && <><span>👨‍⚖️</span> {t("Chairman's Verdict")}</>}
                             </span>
                             <span className="chairman-model">{shortName}</span>
                             <span className="chairman-provider-badge">{visuals.name}</span>

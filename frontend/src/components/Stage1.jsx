@@ -9,20 +9,17 @@ import './Stage1.css';
 
 export default function Stage1({ responses, startTime, endTime }) {
   const { t } = useI18n();
-  const [activeTab, setActiveTab] = useState(0);
+  // Follow the first usable answer while results stream in, until a tab is chosen.
+  const [selection, setSelection] = useState(null);
+  const [isCopied, setIsCopied] = useState(false);
+  const turn = startTime ?? responses?.[0]?.model;
+  const chosen = selection && selection.turn === turn
+    ? responses?.findIndex(row => row?.model === selection.model) : -1;
+  const firstAnswer = responses?.findIndex(row => !row?.error && row?.response?.trim?.());
+  const safeActiveTab = chosen >= 0 ? chosen : firstAnswer >= 0 ? firstAnswer : 0;
+  useEffect(() => { setIsCopied(false); }, [turn, safeActiveTab]);
 
-  // Reset activeTab if it becomes out of bounds
-  useEffect(() => {
-    if (responses && responses.length > 0 && activeTab >= responses.length) {
-      setActiveTab(responses.length - 1);
-    }
-  }, [responses, activeTab]);
-
-  if (!responses || responses.length === 0) {
-    return null;
-  }
-
-  const safeActiveTab = Math.min(activeTab, responses.length - 1);
+  if (!responses?.length) return null;
   const currentResponse = responses[safeActiveTab] || {};
   const detail = String(currentResponse.error_message || 'Unknown error');
   const errorLabel = currentResponse.retry_at ? detail.replace(/\. Retry in \d+s$/, '') : detail;
@@ -32,14 +29,6 @@ export default function Stage1({ responses, startTime, endTime }) {
 
   // Get visuals for current tab
   const currentVisuals = getModelVisuals(currentResponse?.model);
-
-  // Copy functionality
-  const [isCopied, setIsCopied] = useState(false);
-
-  // Reset copy state when tab changes
-  useEffect(() => {
-    setIsCopied(false);
-  }, [activeTab]);
 
   const handleCopy = async () => {
     const textToCopy = typeof currentResponse.response === 'string'
@@ -78,7 +67,7 @@ export default function Stage1({ responses, startTime, endTime }) {
             <button
               key={index}
               className={`tab ${safeActiveTab === index ? 'active' : ''} ${resp?.error ? 'tab-error' : ''}`}
-              onClick={() => setActiveTab(index)}
+              onClick={() => setSelection({ turn, model: resp.model })}
               style={safeActiveTab === index ? { borderColor: visuals.color, color: visuals.color } : {}}
               title={resp?.model}
             >
