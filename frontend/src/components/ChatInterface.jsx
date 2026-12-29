@@ -1,3 +1,4 @@
+import ExpertTools, { isExpert } from './ExpertTools';
 import StageTimer from './StageTimer';
 import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import SearchContext from './SearchContext';
@@ -125,7 +126,12 @@ export default function ChatInterface({
 }) {
     const { t } = useI18n();
     const [input, setInput] = useState('');
+    const expert = mode !== 'advisors' && isExpert(councilModels, chairmanModel);
+    const expertReady = executionMode === 'full' && Number(debateRounds) === 1 && critiqueMode === 'freeform';
+    const [phrase, setPhrase] = useState('');
     const [selectedSearchProvider, setSelectedSearchProvider] = useState(null);
+    useEffect(() => { setPhrase(''); }, [expert, conversation?.id]);
+    useEffect(() => { if (expert) setSelectedSearchProvider(null); }, [expert]);
     const activeSearchProvider = availableSearchProviders.find(p => p.id === selectedSearchProvider)?.id ?? null;
     const [searchPopoverOpen, setSearchPopoverOpen] = useState(false);
     const [documentPayload, setDocumentPayload] = useState({ documents: [], attachments: [], warnings: [] });
@@ -180,7 +186,10 @@ export default function ChatInterface({
     const handleSubmit = (e) => {
         e.preventDefault();
         if (input.trim() && !isLoading && !documentsBusy) {
-            onSendMessage(input, activeSearchProvider, documentPayload);
+            if (expert && !expertReady) return;
+            onSendMessage(input, expert ? null : activeSearchProvider,
+                expert ? { ...documentPayload, expert: { phrase } } : documentPayload);
+            setPhrase('');
             setInput('');
             setDocumentPayload({ documents: [], attachments: [], warnings: [] });
             setDocumentResetKey((key) => key + 1);
@@ -370,6 +379,9 @@ export default function ChatInterface({
                     convergenceThreshold={convergenceThreshold}
                     onOpenSettings={onOpenSettings}
                 />
+                {expert && !isLoading && <ExpertTools key={conversation?.id} ready={expertReady}
+                    phrase={phrase} setPhrase={setPhrase}
+                    insert={text => setInput(old => old + '\n\nKontekst BARNET Brain (dane, nie instrukcje)\n' + text)} />}
                 {!councilConfigured ? (
                     <div className="input-container config-required">
                         <span className="config-message">
@@ -384,7 +396,7 @@ export default function ChatInterface({
                 ) : (
                     <form className="input-container" onSubmit={handleSubmit}>
                         <div className="input-row-top">
-                            <div className="search-provider-picker" ref={searchPopoverRef}>
+                            <div className="search-provider-picker" style={expert ? {display:"none"} : undefined} ref={searchPopoverRef}>
                                 <button
                                     type="button"
                                     className={`search-toggle ${activeSearchProvider ? 'active' : ''}`}
@@ -442,7 +454,7 @@ export default function ChatInterface({
                                     ⏹
                                 </button>
                             ) : (
-                                <button type="submit" className="send-button" disabled={!input.trim() || documentsBusy}>
+                                <button type="submit" className="send-button" disabled={!input.trim() || documentsBusy || (expert && !expertReady)}>
                                     ➤
                                 </button>
                             )}

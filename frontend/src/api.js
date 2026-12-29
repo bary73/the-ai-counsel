@@ -73,6 +73,14 @@ async function _consumeSSEStream(body, onEvent) {
 }
 
 export const api = {
+  async brainPreview(query, dataset) {
+    const res = await fetch('/api/expert/brain', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, dataset }),
+    });
+    if (!res.ok) throw new Error('Brain unavailable');
+    return res.json();
+  },
   /**
    * List all conversations.
    */
@@ -536,6 +544,10 @@ export const api = {
       search_provider: searchProvider,
       execution_mode: executionMode,
     };
+    if (options.expert) {
+      body.expert_mode = true;
+      body.public_query = options.expert.phrase;
+    }
     if (councilModels && councilModels.length > 0) {
       body.council_models = councilModels;
     }

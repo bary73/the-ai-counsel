@@ -29,7 +29,7 @@ RUN cd frontend && npm run build
 
 RUN chmod +x /app/docker-entrypoint.sh
 
-RUN chown -R appuser:appgroup /app
+RUN mkdir -p /app/brain-ipc && chown -R appuser:appgroup /app
 
 EXPOSE 8001
 

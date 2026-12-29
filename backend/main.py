@@ -7,7 +7,7 @@ from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import List, Dict, Any, Literal, Optional
 import logging
 import os
@@ -17,7 +17,7 @@ import json
 import asyncio
 from dataclasses import dataclass, field
 
-from . import storage
+from . import storage, expert
 from .council import generate_conversation_title, generate_search_query, stage1_collect_responses, stage2_collect_rankings, stage3_synthesize_final, calculate_aggregate_rankings, PROVIDERS
 from .config import get_chairman_model, get_council_models
 from .costs import build_advisor_cost_report, build_council_cost_report, build_iterative_debate_cost_report
@@ -412,7 +412,32 @@ class StartDebateRequest(BaseModel):
 ExecutionMode = Literal["chat_only", "chat_ranking", "full"]
 
 
+class BrainPreview(BaseModel):
+    query: str = Field(min_length=3, max_length=240)
+    dataset: str
+
+
+@app.post("/api/expert/brain")
+async def brain_preview(body: BrainPreview, request: Request):
+    import httpx
+    if (request.headers.get("origin") not in {"http://127.0.0.1:8010", "http://localhost:8010"}
+            or request.headers.get("host") not in {"127.0.0.1:8010", "localhost:8010"}
+            or request.headers.get("sec-fetch-site") != "same-origin"):
+        raise HTTPException(403)
+    transport = httpx.AsyncHTTPTransport(uds="/app/brain-ipc/reader.sock")
+    try:
+        async with httpx.AsyncClient(transport=transport, timeout=60) as client:
+            response = await client.post("http://localhost/preview", json=body.model_dump())
+            response.raise_for_status()
+            return Response(response.content, media_type="application/json",
+                            headers={"Cache-Control": "no-store"})
+    except httpx.HTTPError:
+        raise HTTPException(503, "Sprawdź połączenie z BARNET Brain.") from None
+
+
 class SendMessageRequest(BaseModel):
+    expert_mode: bool = False
+    public_query: str = Field(default="", max_length=200)
     content: str
     web_search: bool = False
     search_provider: Optional[str] = None
@@ -803,6 +828,10 @@ async def send_message_stream(conversation_id: str, body: SendMessageRequest, re
     if conversation is None:
         raise HTTPException(status_code=404, detail="Conversation not found")
 
+    if body.expert_mode and (body.execution_mode != "full" or
+            not expert.matches(body.council_models, body.chairman_model)
+            or body.web_search or body.search_provider):
+        raise HTTPException(400, "EXPERT wymaga pełnej rady i oddzielnego hasła wyszukiwania.")
     history = _build_chat_history(conversation)
     # Check if this is the first message
     is_first_message = len(conversation["messages"]) == 0
@@ -830,7 +859,9 @@ async def send_message_stream(conversation_id: str, body: SendMessageRequest, re
                 return
 
             # Start title generation in parallel (don't await yet)
-            if is_first_message:
+            if is_first_message and body.expert_mode:
+                title_task = asyncio.create_task(asyncio.sleep(0, result=body.content[:50]))
+            elif is_first_message:
                 title_task = asyncio.create_task(
                     generate_conversation_title(body.content, conversation_id=conversation_id,
                                                 chairman_override=body.chairman_model)
@@ -838,7 +869,17 @@ async def send_message_stream(conversation_id: str, body: SendMessageRequest, re
 
             search_context = ""
             search_query = ""
-            if body.search_provider or body.web_search:
+            if body.expert_mode:
+                search_query = body.public_query.strip()
+                _active_runs[conversation_id]["stage"] = "search"
+                yield "data: " + json.dumps({"type": "search_start", "data": {"provider": "EXPERT"}}) + "\n\n"
+                sources = await expert.evidence(body.content, search_query)
+                search_context = expert.context(sources)
+                effective_content += "\n" + expert.GUIDE
+                yield "data: " + json.dumps({"type": "search_complete", "data": {
+                    "search_query": search_query, "extracted_query": search_query,
+                    "search_context": search_context, "provider": "EXPERT"}}) + "\n\n"
+            elif body.search_provider or body.web_search:
                 if await request.is_disconnected():
                     raise asyncio.CancelledError("Client disconnected")
 
@@ -928,21 +969,23 @@ async def send_message_stream(conversation_id: str, body: SendMessageRequest, re
                     stage1_results,
                     search_context,
                     request,
+                    expert_review=body.expert_mode,
                     conversation_id=conversation_id,
                 ):
                     # First item is the label mapping
                     if isinstance(item, dict) and not item.get('model'):
                         label_to_model = item
-                        _active_runs[conversation_id]["progress"]["stage2"]["total"] = len(label_to_model)
+                        review_count = len(label_to_model) + int(body.expert_mode and bool(label_to_model))
+                        _active_runs[conversation_id]["progress"]["stage2"]["total"] = review_count
                         # Send init event with total count
-                        yield f"data: {json.dumps({'type': 'stage2_init', 'total': len(label_to_model)})}\n\n"
+                        yield f"data: {json.dumps({'type': 'stage2_init', 'total': review_count})}\n\n"
                         continue
 
                     # Subsequent items are results
                     stage2_results.append(item)
                     _active_runs[conversation_id]["stage2_responses"] = stage2_results
 
-                    yield f"data: {json.dumps({'type': 'stage2_progress', 'data': item, 'count': len(stage2_results), 'total': len(label_to_model)})}\n\n"
+                    yield f"data: {json.dumps({'type': 'stage2_progress', 'data': item, 'count': len(stage2_results), 'total': review_count})}\n\n"
                     await asyncio.sleep(0.01)
 
                 aggregate_rankings = calculate_aggregate_rankings(stage2_results, label_to_model)
@@ -960,6 +1003,8 @@ async def send_message_stream(conversation_id: str, body: SendMessageRequest, re
                     print("Client disconnected before Stage 3")
                     raise asyncio.CancelledError("Client disconnected")
 
+                if body.expert_mode:
+                    effective_content += "\nUwzględnij audyt krytyka, skoryguj błędy. Cytuj tylko materiały S."
                 stage3_result = await stage3_synthesize_final(
                     effective_content,
                     stage1_results,
@@ -968,6 +1013,10 @@ async def send_message_stream(conversation_id: str, body: SendMessageRequest, re
                     chairman_override=body.chairman_model,
                     conversation_id=conversation_id,
                 )
+                if body.expert_mode:
+                    reviewed = any(r.get("model") == expert.CRITIC and r.get("ranking")
+                                   and not r.get("error") for r in stage2_results)
+                    expert.annotate(stage3_result, sources, "ocena dostępna" if reviewed else "brak oceny")
                 _active_runs[conversation_id]["stage3_response"] = stage3_result
                 yield f"data: {json.dumps({'type': 'stage3_complete', 'data': stage3_result})}\n\n"
 

@@ -1,0 +1,9 @@
+.expert-tools { width:min(100%, 1100px); margin:0 auto 6px; padding:8px 12px; box-sizing:border-box; border:1px solid #539cab80; border-radius:10px; font-size:13px; line-height:1.45; color:inherit; max-height:35vh; overflow:auto; }
+.expert-tools summary { cursor:pointer; padding:3px 0; }
+.expert-tools p { margin:5px 0; }
+.expert-tools div { display:flex; flex-wrap:wrap; gap:5px; margin-top:6px; }
+.expert-tools :is(input,textarea,button,select) { background:#152133; border:1px solid #45617b; border-radius:6px; padding:6px; color:#f0f7ff; min-width:0; max-width:100%; box-sizing:border-box; }
+.expert-tools input { flex:1 1 190px; }
+.expert-tools details > :is(input,textarea) { width:100%; }
+.expert-tools button { cursor:pointer; background:#265780; }
+.expert-tools button:disabled { opacity:.55; cursor:default; }

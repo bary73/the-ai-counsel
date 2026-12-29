@@ -998,6 +998,7 @@ function App() {
         content,
         searchProvider,
         executionMode: effectiveMode,
+        expert: documentPayload.expert,
         councilModels,
         chairmanModel: effectiveMode === 'full' ? chairmanModel : undefined,
         documents: documentPayload.documents || [],
