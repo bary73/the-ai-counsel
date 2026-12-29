@@ -6,7 +6,7 @@ import logging
 import time
 import re
 from .config import get_council_models, get_chairman_model
-from .resilience import free_route, reserves
+from .resilience import cooldown, free_route, reserves
 from .costs import attach_cost
 from .settings import get_settings
 from .prompts import apply_response_language
@@ -596,21 +596,33 @@ async def stage3_synthesize_final(
     chairman_model = chairman_override if chairman_override else get_chairman_model()
     chairman_temp = settings.chairman_temperature
 
-    unavailable = {r["model"] for r in stage1_results + stage2_results if r.get("error")}
+    def route_id(model):
+        return model.removeprefix("openrouter:") if free_route(model) else model
+
+    unavailable = {route_id(r["model"]) for r in stage1_results + stage2_results if r.get("error")}
     candidates = [chairman_model]
     if len(stage1_results) > 1 and sum(not r.get("error") for r in stage1_results) == 1:
         survivor = next(r for r in stage1_results if not r.get("error"))
         return {"model": survivor["model"], "error": False, "usage": None, "cost": None,
                 "response": "**Tylko jedna odpowiedź — bez rankingu i syntezy.**\n\n" + survivor["response"]}
     if free_route(chairman_model):
-        # Only use successful free participants already selected for this run.
+        # Reuse participants before sharing the synthesis prompt with any new route.
         candidates.extend(r["model"] for r in stage1_results
                           if not r.get("error") and free_route(r["model"]))
+        # reserves() enforces an all-free roster and excludes earlier participants.
+        participants = [r["model"] for r in stage1_results]
+        if participants:
+            candidates.extend(reserves([chairman_model, *participants], settings))
     response = {}
     errors = []
-    for candidate in dict.fromkeys(candidates):
-        if candidate in unavailable:
-            errors.append(f"{candidate}: unavailable earlier in this round")
+    seen = set()
+    for candidate in candidates:
+        key = route_id(candidate)
+        if key in seen:
+            continue
+        seen.add(key)
+        if key in unavailable or (free_route(candidate) and cooldown(key)):
+            errors.append(f"{candidate} — niedostępny w tej rundzie")
             continue
         try:
             response = await query_model(candidate, messages, temperature=chairman_temp,
@@ -620,15 +632,17 @@ async def stage3_synthesize_final(
         content = strip_thinking_blocks(response.get("content"))
         if content and not response.get("error"):
             if candidate != chairman_model:
+                logger.info("Stage 3 substitute chairman: %s", candidate)
                 content = f"**Moderator zastępczy: {candidate}**\n\n{content}"
             return {"model": candidate, "response": content, "error": False,
                     "usage": response.get("usage"), "cost": response.get("cost")}
-        errors.append(f"{candidate}: {response.get('error_message') or 'No response'}")
+        errors.append(f"{candidate} — brak poprawnej odpowiedzi")
 
     detail = "; ".join(errors)
-    return {"model": chairman_model, "response": f"Error synthesizing final answer: {detail}",
-            "error": True, "error_message": detail,
-            "usage": response.get("usage"), "cost": response.get("cost")}
+    message = "Nie udało się przygotować podsumowania. Odpowiedzi znajdziesz w etapie 1."
+    return {"model": chairman_model, "response": message,
+            "error": True, "error_message": f"{message} {detail}",
+            "usage": None, "cost": None}
 
 
 def parse_ranking_from_text(
