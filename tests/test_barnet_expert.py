@@ -11,7 +11,7 @@ from backend import expert, brain_bridge, council, costs
 class ExpertTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.members = ["openrouter:" + m for m in sorted(expert.TEAM)]
-        self.chair = "openrouter:openai/gpt-6.3-astra"
+        self.chair = "openrouter:anthropic/claude-opus-5.6"
         self.rows = [("Dokument", "https://example.org/", "two redundant hot swap power supplies")]
 
     def test_exact_team(self):
@@ -67,3 +67,23 @@ class ExpertTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn(expert.CRITIC, [r["model"] for r in enhanced[1:]])
         self.assertTrue(all(r.get("parsed_ranking") for r in enhanced[1:]))
         self.assertEqual(costs.build_council_cost_report([], enhanced[1:])["total_calls"], 4)
+
+    async def test_full_expert_model_selection(self):
+        settings = SimpleNamespace(
+            stage1_prompt=None, stage2_prompt=None, stage3_prompt=None,
+            response_language="Polish", council_temperature=0.1,
+            stage2_temperature=0.1, chairman_temperature=0.1,
+        )
+        query = AsyncMock(return_value={"content": "ok"})
+        with patch.object(council, "get_settings", return_value=settings), patch.object(council, "query_model", query):
+            rows = [r async for r in council.stage1_collect_responses(
+                "test", models_override=self.members) if isinstance(r, dict)]
+            reviews = [r async for r in council.stage2_collect_rankings(
+                "test", rows, expert_review=True) if r.get("model")]
+            await council.stage3_synthesize_final("test", rows, reviews, chairman_override=self.chair)
+        members = ["openrouter:anthropic/claude-sonnet-5.6", "openrouter:google/gemini-4-neon",
+                   "openrouter:moonshotai/kimi-k3.2-flash"]
+        calls = [call.args[0] for call in query.await_args_list]
+        self.assertCountEqual(calls[:3], members)
+        self.assertCountEqual(calls[3:7], members + ["openrouter:google/gemini-4-carbon"])
+        self.assertEqual(calls[7:], ["openrouter:anthropic/claude-opus-5.6"])

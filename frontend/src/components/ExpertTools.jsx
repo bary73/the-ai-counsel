@@ -5,8 +5,8 @@ import './ExpertTools.css';
 export function isExpert(members, chair) {
     const bare = id => (id || '').replace(/^openrouter:/, '');
     const selected = (members || []).map(bare);
-    return bare(chair) === 'openai/gpt-6.3-astra' && selected.length === 3 &&
-        ['anthropic/claude-opus-5.6', 'google/gemini-3.1-pro-preview', 'deepseek/deepseek-v4-pro-0813']
+    return bare(chair) === 'anthropic/claude-opus-5.6' && selected.length === 3 &&
+        ['anthropic/claude-sonnet-5.6', 'google/gemini-4-neon', 'moonshotai/kimi-k3.2-flash']
             .every(model => selected.includes(model));
 }
 
@@ -31,7 +31,7 @@ export default function ExpertTools({ phrase, setPhrase, insert, ready }) {
         }
     }
     return <section className="expert-tools">
-        <strong>EXPERT · 3 uczestników · krytyk GPT-5.5 · moderator GPT-6.3 Astra</strong>
+        <strong>EXPERT · 3 uczestników · krytyk Gemini 4 Carbon · moderator Claude Opus 5.6</strong>
         {!ready ? <p>Wybierz pełną dyskusję, tryb swobodny i jedną rundę.</p> :
             <details>
                 <summary>Źródła i BARNET Brain · do 8 płatnych wywołań rady</summary>

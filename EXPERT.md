@@ -11,8 +11,8 @@ Przy kolejnych aktualizacjach z pamięcią używaj skryptu, aby zachować gniazd
 Po odświeżeniu strony wybierz nową radę i zestaw BARNET – EXPERT.
 W panelu WWW funkcję włącza dokładny skład modeli, niezależnie od nazwy zestawu.
 Wybierz pełną dyskusję, tryb swobodny, jedną rundę. Pasek EXPERT powinien być widoczny przed wysłaniem.
-Skład obejmuje anthropic/claude-opus-5.6, google/gemini-3.1-pro-preview i deepseek/deepseek-v4-pro-0813.
-Moderator to openai/gpt-6.3-astra. Dodatkowy krytyk openai/gpt-5.5 ocenia anonimowe odpowiedzi
+Skład obejmuje anthropic/claude-sonnet-5.6, google/gemini-4-neon i moonshotai/kimi-k3.2-flash.
+Moderator to anthropic/claude-opus-5.6. Dodatkowy krytyk google/gemini-4-carbon ocenia anonimowe odpowiedzi
 i głosuje w etapie 2. Jego udział i koszty widać w ocenach i podziale kosztów.
 Przy komplecie odpowiedzi plan obejmuje osiem wywołań modeli. Powtórzenia dostawcy mogą zwiększyć liczbę żądań.
 Tytuł powstaje lokalnie. Pojedyncza odpowiedź pozostaje bez rankingu i syntezy.

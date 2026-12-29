@@ -6,8 +6,8 @@ from urllib.parse import urlsplit
 
 import httpx
 
-CRITIC = "openrouter:openai/gpt-5.5"
-TEAM = {"anthropic/claude-opus-5.6", "google/gemini-3.1-pro-preview", "deepseek/deepseek-v4-pro-0813"}
+CRITIC = "openrouter:google/gemini-4-carbon"
+TEAM = {"anthropic/claude-sonnet-5.6", "google/gemini-4-neon", "moonshotai/kimi-k3.2-flash"}
 DOCS = (
     ("ccr2216", "https://mikrotik.com/product/ccr2216_1g_12xs_2xq"),
     ("ccr2216", "https://mikrotik.com/product/12pow150"),
@@ -20,7 +20,7 @@ DOCS = (
 def matches(members, chair):
     return (len(members or []) == 3 and
             {m.removeprefix("openrouter:") for m in members} == TEAM and
-            (chair or "").removeprefix("openrouter:") == "openai/gpt-6.3-astra")
+            (chair or "").removeprefix("openrouter:") == "anthropic/claude-opus-5.6")
 
 
 GUIDE = """
@@ -151,6 +151,6 @@ def annotate(result, rows, audit):
     status = ("Znaleziono zgodne cytaty w dokumentach. Sprawdź ich interpretację."
               if docs else "BRAK POTWIERDZENIA W DOKUMENTACJI. Zweryfikuj parametry przed decyzją.")
     sources = "\n".join(f"- S{i} · {rows[i-1][0]} · <{rows[i-1][1]}>" for i in sorted(valid))
-    result["response"] = f"**EXPERT · {status}**\n\nKrytyk techniczny GPT-5.5 — {audit}.\n\n" + answer
+    result["response"] = f"**EXPERT · {status}**\n\nKrytyk techniczny Gemini 4 Carbon — {audit}.\n\n" + answer
     if sources:
         result["response"] += "\n\n### Źródła z dopasowanym cytatem\n" + sources
