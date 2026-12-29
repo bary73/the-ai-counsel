@@ -5,9 +5,12 @@ const LANGUAGE_STORAGE_KEY = 'the-ai-counsel-ui-language';
 
 function getInitialLanguage() {
   try {
-    return localStorage.getItem(LANGUAGE_STORAGE_KEY) === 'zh-TW' ? 'zh-TW' : 'en';
+    const saved = localStorage.getItem(LANGUAGE_STORAGE_KEY);
+    if (saved === 'zh-TW' || saved === 'pl') return saved;
+    // Earlier releases persisted English even without an explicit selection.
+    return saved === 'en' && localStorage.getItem('counsel-language-chosen') ? 'en' : 'pl';
   } catch {
-    return 'en';
+    return 'pl';
   }
 }
 
@@ -25,7 +28,10 @@ export default function LocaleProvider({ children }) {
 
   const context = useMemo(() => ({
     language,
-    setLanguage,
+    setLanguage: next => {
+      try { localStorage.setItem('counsel-language-chosen', '1'); } catch { /* session only */ }
+      setLanguage(next);
+    },
     t: (source, values) => translate(source, language, values),
   }), [language]);
 

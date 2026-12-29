@@ -1088,7 +1088,8 @@ function App() {
                   progress: {
                     ...lastMsg.progress,
                     stage1: {
-                      count: 0,
+                      plan: event.plan,
+                      count: lastMsg.stage1?.length || 0,
                       total: event.total,
                       currentModel: null
                     }
@@ -1112,6 +1113,7 @@ function App() {
                   progress: {
                     ...lastMsg.progress,
                     stage1: {
+                      ...lastMsg.progress?.stage1,
                       count: event.count,
                       total: event.total,
                       currentModel: event.data.model
@@ -1350,6 +1352,7 @@ function App() {
                   stage2: lastMsg.stage2,
                   stage3: lastMsg.stage3,
                   metadata: {
+                    stage1_plan: lastMsg.progress?.stage1?.plan,
                     label_to_model: lastMsg.metadata?.label_to_model,
                     aggregate_rankings: lastMsg.metadata?.aggregate_rankings,
                     canonical_claims: lastMsg.metadata?.canonical_claims,

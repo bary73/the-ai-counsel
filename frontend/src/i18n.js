@@ -1,8 +1,9 @@
 import { createContext, useContext } from 'react';
+import pl from './locales/pl.js';
 import zhTW from './locales/zh-TW.js';
 
 export const I18nContext = createContext(null);
-const catalogs = { 'zh-TW': zhTW };
+const catalogs = { pl, 'zh-TW': zhTW };
 
 export function translate(source, language, values = {}) {
   const phrase = catalogs[language]?.[source] ?? source;

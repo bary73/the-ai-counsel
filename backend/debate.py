@@ -525,11 +525,13 @@ async def run_iterative_debate(
         stage1_results: List[Dict[str, Any]] = []
         total_models = 0
 
+        live_plan = {}
         async for item in stage1_collect_responses(
             user_query,
             search_context if round_num == 1 else "",
             request,
             models_override=models_override,
+            live_plan=live_plan,
             history=history if round_num == 1 else None,
             messages_override=messages_override,
             per_model_messages=per_model_messages,
@@ -537,7 +539,7 @@ async def run_iterative_debate(
         ):
             if isinstance(item, int):
                 total_models = item
-                yield {"type": "stage1_init", "total": total_models, "round": round_num}
+                yield {"type": "stage1_init", "plan": dict(live_plan), "total": total_models, "round": round_num}
                 continue
             stage1_results.append(item)
             yield {
@@ -789,6 +791,7 @@ async def run_iterative_debate(
 
         # Save round data
         round_metadata = {
+            "stage1_plan": live_plan,
             "label_to_model": label_to_model,
             "aggregate_rankings": aggregate_rankings,
         }

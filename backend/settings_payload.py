@@ -10,6 +10,7 @@ from .credentials.upgrade import ensure_credentials_upgraded
 from .prompts import RESPONSE_LANGUAGE_DEFAULT, VALID_RESPONSE_LANGUAGES
 from .search import is_supersearch_available, is_webrouter_available
 from .settings import get_settings
+from .resilience import configured_reserves
 
 
 def _key_set(secret_id: str) -> bool:
@@ -85,6 +86,8 @@ def build_settings_response(settings=None) -> Dict[str, Any]:
         "relay_ai_import_dismissed": bool(settings.relay_ai_import_dismissed),
         "enabled_providers": settings.enabled_providers,
         "direct_provider_toggles": settings.direct_provider_toggles,
+        "free_reserves": getattr(settings, "free_reserves", None),
+        "reserve_defaults": configured_reserves(None),
         "council_models": settings.council_models,
         "chairman_model": settings.chairman_model,
         "council_member_filters": settings.council_member_filters,

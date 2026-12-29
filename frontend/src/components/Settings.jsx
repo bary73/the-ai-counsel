@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { api, DEFAULT_EXECUTION_MODE } from '../api';
 import SearchableModelSelect from './SearchableModelSelect';
 import ProviderSettings from './settings/ProviderSettings';
+import ReserveSettings from './ReserveSettings';
 import CouncilConfig from './settings/CouncilConfig';
 import SearchSettings from './settings/SearchSettings';
 import PromptSettings from './settings/PromptSettings';
@@ -220,6 +221,7 @@ export default function Settings({ onClose, ollamaStatus, onRefreshOllama, initi
       className="select-input"
       style={{ width: 'auto', minWidth: '118px', marginRight: '12px', fontSize: 'calc(12px * var(--font-scale))' }}
     >
+      <option value="pl">Polski</option>
       <option value="en">English</option>
       <option value="zh-TW">{t('Traditional Chinese')}</option>
     </select>
@@ -1788,7 +1790,7 @@ export default function Settings({ onClose, ollamaStatus, onRefreshOllama, initi
         <div className="settings-header">
           <div>
             <h2>{t('Settings')}</h2>
-            <p className="settings-header-subtitle">{t('Changes save automatically')}</p>
+            <p className="settings-header-subtitle">{t(activeSection === 'reserves' ? 'Save reserves to apply changes' : 'Changes save automatically')}</p>
           </div>
           <div style={{ display: 'flex', alignItems: 'center' }}>
             {renderLanguageSelector()}
@@ -1816,6 +1818,10 @@ export default function Settings({ onClose, ollamaStatus, onRefreshOllama, initi
               onClick={() => setActiveSection('council')}
             >
               {t('Council Config')}
+            </button>
+            <button type="button" className={`sidebar-nav-item ${activeSection === 'reserves' ? 'active' : ''}`}
+              onClick={() => setActiveSection('reserves')}>
+              {t('Reserve models')}
             </button>
             <button
               className={`sidebar-nav-item ${activeSection === 'debate' ? 'active' : ''}`}
@@ -1941,6 +1947,11 @@ export default function Settings({ onClose, ollamaStatus, onRefreshOllama, initi
                 onCredentialStorageChange={handleCredentialStorageChange}
                 onNavigateToGeneral={() => setActiveSection('general')}
               />
+            )}
+
+            {activeSection === 'reserves' && settings && (
+              <ReserveSettings settings={settings} members={councilModels} models={availableModels}
+                onSaved={values => setSettings(prev => ({ ...prev, free_reserves: values }))} />
             )}
 
             {/* COUNCIL CONFIGURATION */}

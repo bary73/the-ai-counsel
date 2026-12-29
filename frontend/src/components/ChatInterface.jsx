@@ -4,7 +4,7 @@ import SearchContext from './SearchContext';
 import Stage1, { Stage1Skeleton } from './Stage1';
 import Stage2, { Stage2Skeleton } from './Stage2';
 import Stage3, { Stage3Skeleton } from './Stage3';
-import CouncilGrid from './CouncilGrid';
+import CouncilStatus from './CouncilStatus';
 import CouncilSetup from './CouncilSetup';
 import ExecutionModeToggle from './ExecutionModeToggle';
 import DebateView from './DebateView';
@@ -27,10 +27,6 @@ function hasStage2Results(msg) {
 
 function hasStage2Started(msg) {
     return Boolean(msg.loading?.stage2 || hasStage2Results(msg));
-}
-
-function shouldShowStage1CouncilGrid(msg) {
-    return msg.loading?.stage1 || (hasStage1Results(msg) && !hasStage2Started(msg));
 }
 
 function shouldShowStage1Results(msg) {
@@ -503,7 +499,7 @@ function CouncilMessageRenderer({
 
     const activeRoundNum = selectedRound !== null 
         ? selectedRound 
-        : (hasRounds ? msg.metadata.rounds.length : currentActiveRound);
+        : (hasRounds ? Math.max(msg.metadata.rounds.length, currentActiveRound) : currentActiveRound);
 
     let displayStage1 = msg.stage1;
     let displayStage2 = msg.stage2;
@@ -573,8 +569,8 @@ function CouncilMessageRenderer({
                 title={t(totalRounds > 1 ? 'Debate Cost' : 'Run Cost')}
             />
 
-            {/* Stage 1: Council Grid (during active round deliberation only) */}
-            {shouldShowStage1CouncilGrid(msg) && (
+            {/* Stage 1: Council Grid */}
+            {showStage1 && (
                 <div className="stage-container">
                     <div className="stage-header">
                         <h3>{t('Stage 1: Council Deliberation')}{totalRounds > 1 && ` ${t('(Round {round})', { round: activeRoundNum })}`}</h3>
@@ -585,15 +581,17 @@ function CouncilMessageRenderer({
                             />
                         )}
                     </div>
-                    <CouncilGrid
-                        models={councilModels}
-                        chairman={chairmanModel}
-                        status={msg.loading?.stage1 ? 'thinking' : 'complete'}
-                        progress={{
-                            currentModel: msg.progress?.stage1?.currentModel,
-                            completed: displayStage1?.map(r => r.model) || []
-                        }}
-                        showChairman={(displayMetadata.execution_mode || executionMode) === 'full'}
+                    <CouncilStatus
+                        members={councilModels}
+                        rows={displayStage1 || []}
+                        reviews={displayStage2 || []}
+                        reviewing={!!msg.loading?.stage2 && selectedRound === null}
+                        plan={displayMetadata.stage1_plan ?? (selectedRound === null ? msg.progress?.stage1?.plan : null)}
+                        running={!!msg.loading?.stage1 && selectedRound === null}
+                        chair={(displayMetadata.execution_mode || executionMode) === 'full'
+                            ? displayStage3?.model || (isActiveCouncilTurn && isLoading ? chairmanModel : null) : null}
+                        pending={!!(msg.loading?.stage1 || msg.loading?.stage2 || msg.loading?.stage3)}
+                        verdict={displayStage3}
                     />
                 </div>
             )}

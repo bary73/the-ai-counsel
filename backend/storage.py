@@ -541,7 +541,7 @@ def add_advisor_message(
     save_conversation(conversation)
 
 
-def add_error_message(conversation_id: str, error_text: str):
+def add_error_message(conversation_id: str, error_text: str, *, stage1=None):
     """
     Add an error message to a conversation to record a failed turn.
 
@@ -557,7 +557,7 @@ def add_error_message(conversation_id: str, error_text: str):
         "role": "assistant",
         "content": None,
         "error": error_text,
-        "stage1": [],
+        "stage1": stage1 or [],
         "stage2": None,
         "stage3": None
     }

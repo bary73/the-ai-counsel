@@ -21,7 +21,7 @@ from . import storage
 from .council import generate_conversation_title, generate_search_query, stage1_collect_responses, stage2_collect_rankings, stage3_synthesize_final, calculate_aggregate_rankings, PROVIDERS
 from .config import get_chairman_model, get_council_models
 from .costs import build_advisor_cost_report, build_council_cost_report, build_iterative_debate_cost_report
-from .resilience import skip_preflight
+from .resilience import skip_preflight, validate_reserves
 from .model_preflight import build_preflight_error_message, preflight_models
 from .search import SPECSTREAM_API_URL, SearchProvider, perform_web_search
 from .settings import (
@@ -786,7 +786,7 @@ async def get_conversation_progress(conversation_id: str):
         "stage": run["stage"],
         "execution_mode": run["execution_mode"],
         "progress": {
-            "stage1": {"count": len(s1), "total": run["progress"]["stage1"]["total"]},
+            "stage1": {**run["progress"]["stage1"], "count": len(s1)},
             "stage2": {"count": len(s2), "total": run["progress"]["stage2"]["total"]},
         },
         "stage1": s1 or None,
@@ -884,19 +884,21 @@ async def send_message_stream(conversation_id: str, body: SendMessageRequest, re
             await asyncio.sleep(0.05)
 
             total_models = 0
+            live_plan = {}
 
             async for item in stage1_collect_responses(
                 effective_content,
                 search_context,
                 request,
                 models_override=body.council_models,
+                live_plan=live_plan,
                 history=history,
                 conversation_id=conversation_id,
             ):
                 if isinstance(item, int):
                     total_models = item
-                    _active_runs[conversation_id]["progress"]["stage1"]["total"] = total_models
-                    yield f"data: {json.dumps({'type': 'stage1_init', 'total': total_models})}\n\n"
+                    _active_runs[conversation_id]["progress"]["stage1"].update(total=total_models, plan=dict(live_plan))
+                    yield f"data: {json.dumps({'type': 'stage1_init', 'total': total_models, 'plan': live_plan})}\n\n"
                     continue
 
                 stage1_results.append(item)
@@ -910,7 +912,7 @@ async def send_message_stream(conversation_id: str, body: SendMessageRequest, re
             # Check if any models responded successfully in Stage 1
             if not any(r for r in stage1_results if not r.get('error')):
                 error_msg = 'All models failed to respond in Stage 1, likely due to rate limits or API errors. Please try again or adjust your model selection.'
-                storage.add_error_message(conversation_id, error_msg)
+                storage.add_error_message(conversation_id, error_msg, stage1=stage1_results)
                 yield f"data: {json.dumps({'type': 'error', 'message': error_msg})}\n\n"
                 return # Stop further processing
 
@@ -983,6 +985,7 @@ async def send_message_stream(conversation_id: str, body: SendMessageRequest, re
 
             # Save complete assistant message with metadata
             metadata = {
+                "stage1_plan": live_plan,
                 "execution_mode": body.execution_mode,  # Save mode for historical context
                 "cost_report": cost_report,
             }
@@ -1158,8 +1161,10 @@ async def send_debate_message_stream(conversation_id: str, body: SendMessageRequ
                 elif event_type == "stage1_start":
                     run_info["stage"] = "stage1"
                     run_info["progress"]["stage1"] = {"total": 0}
+                    run_info["stage1_responses"] = []
+                    run_info["_seen_stage1"] = set()
                 elif event_type == "stage1_init":
-                    run_info["progress"]["stage1"]["total"] = event.get("total", 0)
+                    run_info["progress"]["stage1"].update(total=event.get("total", 0), plan=event.get("plan"))
                 elif event_type in ["stage1_complete", "stage1_progress"]:
                     stage1_data = event.get("data")
                     if isinstance(stage1_data, list):
@@ -1195,6 +1200,11 @@ async def send_debate_message_stream(conversation_id: str, body: SendMessageRequ
                     run_info["stage"] = "stage4"
                 elif event_type == "stage4_complete":
                     run_info["stage4_response"] = event.get("data")
+
+                if event_type == "error":
+                    storage.add_error_message(conversation_id, event.get("message", "The council request failed."),
+                                              stage1=run_info.get("stage1_responses"))
+                    return
 
                 if event_type == "debate_complete":
                     rounds_data = event.get("rounds", [])
@@ -1706,6 +1716,7 @@ async def ask_oneshot(body: AskRequest):
 
 class UpdateSettingsRequest(BaseModel):
     """Request to update settings."""
+    free_reserves: Optional[List[str]] = None
     search_provider: Optional[str] = None
     search_keyword_extraction: Optional[str] = None
     search_result_count: Optional[int] = None
@@ -1873,6 +1884,13 @@ async def disconnect_all_providers():
 async def update_app_settings(request: UpdateSettingsRequest):
     """Update application settings."""
     updates = {}
+
+    if "free_reserves" in request.model_fields_set:
+        try:
+            values = request.free_reserves
+            updates["free_reserves"] = None if values is None else validate_reserves(values)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     if request.search_provider is not None:
         # Validate provider

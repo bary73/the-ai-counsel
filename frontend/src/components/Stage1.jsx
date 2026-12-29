@@ -24,6 +24,8 @@ export default function Stage1({ responses, startTime, endTime }) {
 
   const safeActiveTab = Math.min(activeTab, responses.length - 1);
   const currentResponse = responses[safeActiveTab] || {};
+  const detail = String(currentResponse.error_message || 'Unknown error');
+  const errorLabel = currentResponse.retry_at ? detail.replace(/\. Retry in \d+s$/, '') : detail;
   const hasError = currentResponse?.error || false;
 
   const gridColumns = Math.min(responses.length, 4);
@@ -138,7 +140,7 @@ export default function Stage1({ responses, startTime, endTime }) {
             <div className="error-icon">⚠️</div>
             <div className="error-details">
               <div className="error-title">{t('Model Failed to Respond')}</div>
-              <div className="error-message">{currentResponse?.error_message || t('Unknown error')}</div>
+              <div className="error-message">{t(errorLabel)}</div>
             </div>
           </div>
         ) : (

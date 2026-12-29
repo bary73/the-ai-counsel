@@ -65,7 +65,7 @@ class Recovery(unittest.IsolatedAsyncioTestCase):
     async def test_reserve_allowlist(self):
         os.environ["COUNCIL_FREE_RESERVES"] = "test/paid,openai:gpt,test/a:free,test/d:free"
         d = "openrouter:test/d:free"
-        self.assertEqual(resilience.reserves([A]), [d])
+        self.assertEqual(resilience.reserves([A], SimpleNamespace()), [d])
         self.assertEqual(resilience.reserves(["openai:gpt"]), [])
         events = await self.run_debate({A: BAD, B: BAD, C: OK, d: OK})
         self.assertIn(d, self.calls)
@@ -116,3 +116,25 @@ class Recovery(unittest.IsolatedAsyncioTestCase):
                 "test", [{"model": "openai:paid", "response": "ok"}], [], chairman_override=A)
             self.assertTrue(result["error"])
             self.assertEqual(query.await_count, 1)
+
+    def test_reserve_settings(self):
+        os.environ["COUNCIL_FREE_RESERVES"] = "test/b:free,test/c:free"
+        self.assertEqual(resilience.reserves([A], SimpleNamespace(free_reserves=None)), [B, C])
+        self.assertEqual(resilience.reserves([A], SimpleNamespace(free_reserves=[])), [])
+        self.assertEqual(resilience.reserves([A], SimpleNamespace(free_reserves=[A, C])), [C])
+        self.assertEqual(resilience.validate_reserves(["test/a:free", B]), [A, B])
+        for invalid in ([A, B, C], [A, "test/a:free"], ["test/a"], ["openai:gpt"]):
+            with self.assertRaises(ValueError):
+                resilience.validate_reserves(invalid)
+
+    async def test_reserve_events_and_retry_timestamp(self):
+        os.environ["COUNCIL_FREE_RESERVES"] = "test/d:free,test/e:free"
+        d, e = "openrouter:test/d:free", "openrouter:test/e:free"
+        limited = {"error": "rate_limited", "retry_after": 25}
+        events = await self.run_debate({A: limited, B: BAD, C: BAD, d: OK, e: OK})
+        plans = [ev["plan"] for ev in events if ev["type"] == "stage1_init"]
+        self.assertEqual([p["active"] for p in plans], [None, d, e])
+        self.assertEqual(plans[0]["reserves"], [d, e])
+        rows = next(ev["data"] for ev in events if ev["type"] == "stage1_complete")
+        self.assertEqual([r["model"] for r in rows if r["reserve"]], [d, e])
+        self.assertTrue(next(r for r in rows if r["model"] == A)["retry_at"] > 0)

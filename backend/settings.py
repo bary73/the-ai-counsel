@@ -151,6 +151,8 @@ class Settings(BaseModel):
     direct_provider_toggles: Dict[str, bool] = DEFAULT_DIRECT_PROVIDER_TOGGLES.copy()
 
     # Council Configuration (unified across all providers)
+    # None inherits Docker configuration. An explicit empty list disables it.
+    free_reserves: Optional[List[str]] = None
     council_models: List[str] = DEFAULT_COUNCIL_MODELS.copy()
     chairman_model: str = DEFAULT_CHAIRMAN_MODEL
     

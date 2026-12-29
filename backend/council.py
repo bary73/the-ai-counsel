@@ -3,6 +3,7 @@
 from typing import List, Dict, Any, Optional
 import asyncio
 import logging
+import time
 import re
 from .config import get_council_models, get_chairman_model
 from .resilience import free_route, reserves
@@ -173,6 +174,7 @@ async def stage1_collect_responses(
     history: "List[Dict[str, str]] | None" = None,
     messages_override: "List[Dict[str, str]] | None" = None,
     per_model_messages: "Dict[str, List[Dict[str, str]]] | None" = None,
+    live_plan: Optional[dict] = None,
     *,
     conversation_id: Optional[str] = None,
 ) -> Any:
@@ -225,6 +227,10 @@ async def stage1_collect_responses(
 
     models = models_override if models_override is not None and len(models_override) > 0 else get_council_models()
     
+    backups = reserves(models, settings)
+    initial_backups = backups.copy()
+    if live_plan is not None:
+        live_plan.update(members=list(models), reserves=initial_backups, active=None)
     # Yield total count first
     yield len(models)
 
@@ -242,7 +248,6 @@ async def stage1_collect_responses(
         except Exception as e:
             return m, {"error": True, "error_message": str(e)}
 
-    backups = reserves(models)
     accepted = 0
     tasks = [asyncio.create_task(_query_safe(m)) for m in models]
     
@@ -297,6 +302,9 @@ async def stage1_collect_responses(
                             }
                     
                     if result:
+                        result["reserve"] = model in initial_backups
+                        if response.get("retry_after"):
+                            result["retry_at"] = int(time.time()) + response["retry_after"]
                         yield result
                 except asyncio.CancelledError:
                     raise
@@ -307,6 +315,9 @@ async def stage1_collect_responses(
             # failed rows for diagnostics and attribute replies to real IDs.
             if not pending and backups and accepted < min(2, len(models)):
                 backup = backups.pop(0)
+                if live_plan is not None:
+                    live_plan["active"] = backup
+                logger.info("Stage 1 reserve activated: %s", backup)
                 yield len(tasks) + 1
                 task = asyncio.create_task(_query_safe(backup))
                 tasks.append(task)
@@ -479,6 +490,8 @@ async def stage2_collect_rankings(
                             }
                     
                     if result:
+                        if response.get("retry_after"):
+                            result["retry_at"] = int(time.time()) + response["retry_after"]
                         yield result
                 except asyncio.CancelledError:
                     raise

@@ -8,7 +8,14 @@ const getConversationMode = (conversation) => (
   conversation?.mode === 'advisors' ? 'advisors' : 'council'
 );
 
-const getConversationTitle = (conv) => conv.title || 'New Conversation';
+function summaryText(summary, t) {
+  return (summary || '').split(' · ').map(part => {
+    const rounds = part.match(/^([0-9/]+) rnd$/);
+    if (rounds) return t('{count} rnd', {count: rounds[1]});
+    const advisors = part.match(/^(\d+) advisors$/);
+    return advisors ? t('{count} advisors', {count: advisors[1]}) : t(part);
+  }).join(' · ');
+}
 
 export default function Sidebar({
   conversations,
@@ -26,6 +33,8 @@ export default function Sidebar({
   dateFormat = 'auto',
 }) {
   const { t } = useI18n();
+  const getConversationTitle = conv => !conv.title || ['New Conversation', 'Untitled Conversation'].includes(conv.title)
+    ? t('New Conversation') : conv.title;
   const [confirmingDelete, setConfirmingDelete] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -34,7 +43,7 @@ export default function Sidebar({
     const query = searchQuery.toLowerCase();
     const haystack = [
       getConversationTitle(conv),
-      conv.run_summary || '',
+      summaryText(conv.run_summary, t),
     ].join(' ').toLowerCase();
     return haystack.includes(query);
   });
@@ -154,8 +163,8 @@ export default function Sidebar({
                   <span className="conversation-title-text conversation-item-clamp">{displayTitle}</span>
                 </div>
                 {conv.run_summary && (
-                  <div className="conversation-run-summary conversation-item-clamp" title={conv.run_summary}>
-                    {conv.run_summary}
+                  <div className="conversation-run-summary conversation-item-clamp" title={summaryText(conv.run_summary, t)}>
+                    {summaryText(conv.run_summary, t)}
                   </div>
                 )}
                 <div className="conversation-meta">

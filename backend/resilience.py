@@ -20,18 +20,38 @@ def skip_preflight(models):
     return len(set(models)) > 1 or any(map(free_route, models))
 
 
-def reserves(models):
+def configured_reserves(settings):
+    values = getattr(settings, "free_reserves", None)
+    if values is None:
+        values = os.getenv("COUNCIL_FREE_RESERVES", "").split(",")
+    result = []
+    for value in values:
+        name = value.strip().removeprefix("openrouter:")
+        route = "openrouter:" + name
+        if free_route(name) and route not in result and len(name) <= 180:
+            result.append(route)
+    return result[:2]
+
+
+def validate_reserves(values):
+    if len(values) > 2 or not all(free_route(v) and len(v.removeprefix("openrouter:")) <= 180 for v in values):
+        raise ValueError("Choose at most two free OpenRouter routes")
+    routes = ["openrouter:" + v.removeprefix("openrouter:") for v in values]
+    if len(routes) != len(set(routes)):
+        raise ValueError("Duplicate reserve")
+    return routes
+
+
+def reserves(models, settings=None):
     """Only explicitly configured free routes may receive a new copy of a prompt."""
     if not models or not all(map(free_route, models)):
         return []
     used = {m.removeprefix("openrouter:") for m in models}
-    result = []
-    for value in os.getenv("COUNCIL_FREE_RESERVES", "").split(","):
-        name = value.strip().removeprefix("openrouter:")
-        if free_route(name) and name not in used:
-            used.add(name)
-            result.append("openrouter:" + name)
-    return result[:2]
+    if settings is None:
+        from .settings import get_settings
+        settings = get_settings()
+    return [route for route in configured_reserves(settings)
+            if route.removeprefix("openrouter:") not in used]
 
 
 def retry_seconds(value):
